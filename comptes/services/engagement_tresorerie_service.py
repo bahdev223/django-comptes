@@ -13,7 +13,7 @@ from ..models import (
     StatutEcheanceTresorerie,
     StatutEngagementTresorerie,
 )
-from ..signals.tresorerie import engagement_annule, engagement_cree, transaction_realisee
+from ..signals.tresorerie import (\n    engagement_annule, engagement_cree, transaction_realisee,\n    transaction_realisee_en_cours,\n)
 from .mouvement_service import MouvementCompteService
 
 
@@ -185,7 +185,7 @@ class EngagementTresorerieService:
                 },
             },
         }
-        transaction.on_commit(lambda: transaction_realisee.send(
+        transaction_realisee_en_cours.send(\n            sender=EngagementTresorerieService, payload=payload,\n            mouvement=mouvement, engagement=engagement, echeance=echeance,\n        )\n        transaction.on_commit(lambda: transaction_realisee.send(
             sender=EngagementTresorerieService, payload=payload,
             mouvement=mouvement, engagement=engagement, echeance=echeance,
         ))
