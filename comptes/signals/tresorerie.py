@@ -10,3 +10,6 @@ transaction_realisee_en_cours = django.dispatch.Signal()
 
 # Facture client émise : l'intégration comptable peut constater créance et produit.
 facture_client_emise = django.dispatch.Signal()
+
+# Facture fournisseur reçue : constate la dette et ses ventilations comptables.
+facture_fournisseur_recue = django.dispatch.Signal()
