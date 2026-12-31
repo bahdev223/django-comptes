@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils.translation import gettext_lazy as _
 
 from .models import (
-    ClotureCompte,
+    CategorieTresorerie,\n    EcheanceTresorerie,\n    EngagementTresorerie,\n    ReglementTresorerie,\n    ClotureCompte,
     Compte,
     CompteFavori,
     Devise,
@@ -196,3 +196,42 @@ class CompteFavoriAdmin(FinanceAdminMixin, admin.ModelAdmin):
     list_display = ["compte", "utilisateur", "is_defaut", "ordre"]
     list_filter = ["is_defaut"]
     search_fields = ["compte__code", "compte__nom", "utilisateur__username"]
+
+
+@admin.register(CategorieTresorerie)
+class CategorieTresorerieAdmin(FinanceAdminMixin, admin.ModelAdmin):
+    list_display = ["code", "libelle", "sens", "nature", "entreprise_id", "active"]
+    list_filter = ["sens", "nature", "active", "entreprise_id"]
+    search_fields = ["code", "libelle"]
+
+
+class EcheanceTresorerieInline(admin.TabularInline):
+    model = EcheanceTresorerie
+    extra = 0
+    fields = ["date_echeance", "montant", "statut", "compte"]
+    readonly_fields = ["statut"]
+    show_change_link = True
+
+
+@admin.register(EngagementTresorerie)
+class EngagementTresorerieAdmin(ReadOnlyFinancialAdmin):
+    list_display = [
+        "libelle", "sens", "montant_total", "devise", "statut",
+        "tiers_nom", "source_reference", "entreprise_id",
+    ]
+    list_filter = ["sens", "statut", "devise", "facture_emise", "entreprise_id"]
+    search_fields = ["libelle", "tiers_nom", "source_reference", "source_id"]
+    inlines = [EcheanceTresorerieInline]
+
+
+@admin.register(EcheanceTresorerie)
+class EcheanceTresorerieAdmin(ReadOnlyFinancialAdmin):
+    list_display = ["engagement", "date_echeance", "montant", "statut", "compte"]
+    list_filter = ["statut", "date_echeance"]
+    search_fields = ["engagement__libelle", "engagement__source_reference"]
+
+
+@admin.register(ReglementTresorerie)
+class ReglementTresorerieAdmin(ReadOnlyFinancialAdmin):
+    list_display = ["echeance", "mouvement", "montant", "created_at"]
+    list_select_related = ["echeance", "mouvement"]
