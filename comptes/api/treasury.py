@@ -15,7 +15,7 @@ from ..models import (
     StatutEngagementTresorerie,
 )
 from ..permissions import ComptesPermission
-from ..scoping import EntrepriseScopedViewSetMixin, scoping_enabled
+from ..scoping import EntrepriseScopedViewSetMixin, resolve_entreprise_id, scoping_enabled
 from ..services import EngagementTresorerieService
 from ..treasury_selectors import PrevisionnelTresorerieSelector
 
@@ -224,7 +224,7 @@ class PrevisionnelTresorerieAPIView(APIView):
 
     def get(self, request):
         entreprise_id = (
-            request.entreprise_id if scoping_enabled()
+            resolve_entreprise_id(request) if scoping_enabled()
             else request.query_params.get("entreprise_id", "")
         )
         if not entreprise_id:
