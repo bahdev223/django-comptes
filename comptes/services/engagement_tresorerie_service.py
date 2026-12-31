@@ -1,7 +1,8 @@
 import uuid
 from decimal import Decimal
 
-from django.db import transaction\nfrom django.db.models import Sum
+from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from ..models import (
@@ -13,7 +14,10 @@ from ..models import (
     StatutEcheanceTresorerie,
     StatutEngagementTresorerie,
 )
-from ..signals.tresorerie import (\n    engagement_annule, engagement_cree, transaction_realisee,\n    transaction_realisee_en_cours,\n)
+from ..signals.tresorerie import (
+    engagement_annule, engagement_cree, transaction_realisee,
+    transaction_realisee_en_cours,
+)
 from .mouvement_service import MouvementCompteService
 
 
@@ -240,11 +244,18 @@ class EngagementTresorerieService:
                     "montant_total_engagement": format(engagement.montant_total, "f"),
                     "cumul_paye": format(engagement.montant_regle, "f"),
                     "reste_a_payer": format(engagement.reste_a_payer, "f"),
-                    "facture_emise": engagement.facture_emise,\n                    "source_system": engagement.source_system,\n                    "source_type": engagement.source_type,\n                    "source_id": engagement.source_id,
+                    "facture_emise": engagement.facture_emise,
+                    "source_system": engagement.source_system,
+                    "source_type": engagement.source_type,
+                    "source_id": engagement.source_id,
                 },
             },
         }
-        transaction_realisee_en_cours.send(\n            sender=EngagementTresorerieService, payload=payload,\n            mouvement=mouvement, engagement=engagement, echeance=echeance,\n        )\n        transaction.on_commit(lambda: transaction_realisee.send(
+        transaction_realisee_en_cours.send(
+            sender=EngagementTresorerieService, payload=payload,
+            mouvement=mouvement, engagement=engagement, echeance=echeance,
+        )
+        transaction.on_commit(lambda: transaction_realisee.send(
             sender=EngagementTresorerieService, payload=payload,
             mouvement=mouvement, engagement=engagement, echeance=echeance,
         ))
