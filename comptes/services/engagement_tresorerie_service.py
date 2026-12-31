@@ -98,7 +98,7 @@ class EngagementTresorerieService:
     @transaction.atomic
     def regler_echeance(
         *, echeance, compte, montant, user, idempotency_key=None,
-        reference="", mode_paiement="", piece_reference="",
+        reference="", mode_paiement="", piece_reference="", date_valeur=None,
     ):
         echeance = (
             EcheanceTresorerie.objects.select_for_update()
@@ -138,7 +138,13 @@ class EngagementTresorerieService:
 
         reglement, created = ReglementTresorerie.objects.get_or_create(
             mouvement=mouvement,
-            defaults={"echeance": echeance, "montant": montant},
+            defaults={
+                "echeance": echeance,
+                "montant": montant,
+                "date_valeur": date_valeur or timezone.localdate(),
+                "mode_paiement": mode_paiement or "",
+                "piece_reference": piece_reference or reference or "",
+            },
         )
         if not created and (
             reglement.echeance_id != echeance.pk or reglement.montant != montant
@@ -168,8 +174,8 @@ class EngagementTresorerieService:
                 "montant": format(montant, "f"),
                 "devise": engagement.devise,
                 "date_echeance": echeance.date_echeance.isoformat(),
-                "date_valeur": mouvement.date.date().isoformat(),
-                "mode_paiement": mode_paiement,
+                "date_valeur": reglement.date_valeur.isoformat(),
+                "mode_paiement": reglement.mode_paiement,
                 "compte_tresorerie": {
                     "code_interne": compte.code, "nom": compte.nom,
                 },
