@@ -2,7 +2,11 @@ from django.contrib import admin
 from django.utils.translation import gettext_lazy as _
 
 from .models import (
-    CategorieTresorerie,\n    EcheanceTresorerie,\n    EngagementTresorerie,\n    ReglementTresorerie,\n    ClotureCompte,
+    CategorieTresorerie,
+    EcheanceTresorerie,
+    EngagementTresorerie,
+    ReglementTresorerie,
+    ClotureCompte,
     Compte,
     CompteFavori,
     Devise,
