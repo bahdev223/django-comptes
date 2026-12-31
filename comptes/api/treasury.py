@@ -108,6 +108,13 @@ class EcheanceCreateSerializer(serializers.Serializer):
     libelle = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class EcheanceUpdateSerializer(serializers.Serializer):
+    montant = serializers.DecimalField(max_digits=15, decimal_places=2, required=False)
+    date_echeance = serializers.DateField(required=False)
+    compte_id = serializers.IntegerField(required=False, allow_null=True)
+    libelle = serializers.CharField(required=False, allow_blank=True)
+
+
 class ReglementCreateSerializer(serializers.Serializer):
     compte_id = serializers.IntegerField()
     montant = serializers.DecimalField(max_digits=15, decimal_places=2)
@@ -212,6 +219,33 @@ class EcheanceTresorerieViewSet(EntrepriseScopedViewSetMixin, viewsets.ReadOnlyM
         if scoping_enabled():
             qs = qs.filter(engagement__entreprise_id=self.get_entreprise_id())
         return qs
+
+    @action(detail=True, methods=["patch"])
+    def modifier(self, request, pk=None):
+        echeance = self.get_object()
+        serializer = EcheanceUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        compte = None
+        if "compte_id" in data and data["compte_id"] is not None:
+            compte = get_object_or_404(
+                Compte, pk=data["compte_id"], entreprise_id=echeance.engagement.entreprise_id
+            )
+        echeance = EngagementTresorerieService.modifier_echeance(
+            echeance=echeance,
+            montant=data.get("montant"),
+            date_echeance=data.get("date_echeance"),
+            compte=compte if "compte_id" in data else None,
+            libelle=data.get("libelle"),
+        )
+        return Response(EcheanceTresorerieSerializer(echeance).data)
+
+    @action(detail=True, methods=["post"])
+    def annuler(self, request, pk=None):
+        echeance = EngagementTresorerieService.annuler_echeance(
+            echeance=self.get_object()
+        )
+        return Response(EcheanceTresorerieSerializer(echeance).data)
 
     @action(detail=True, methods=["post"])
     def regler(self, request, pk=None):
