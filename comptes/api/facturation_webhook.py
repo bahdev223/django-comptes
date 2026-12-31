@@ -252,12 +252,19 @@ class FacturationTreasuryWebhook(APIView):
         if engagement is None:
             raise ValueError("Engagement fournisseur source introuvable.")
         date_avoir = date.fromisoformat(data["issued_at"])
+        devise = str(data.get("currency") or engagement.devise)
+        if devise != engagement.devise:
+            raise ValueError("La devise de l'avoir ne correspond pas à celle de la facture fournisseur.")
         reference = str(data.get("credit_note_number") or credit_note_id)
         existing = AvoirFournisseurRecu.objects.filter(
             entreprise_id=entreprise_id, source_system="django-achats", source_id=credit_note_id
         ).first()
         if existing:
-            if existing.engagement_id != engagement.pk or existing.montant != amount:
+            if (
+                existing.engagement_id != engagement.pk
+                or existing.montant != amount
+                or existing.devise != devise
+            ):
                 raise ValueError("Cet identifiant d'avoir est déjà associé à un autre montant ou engagement.")
             return engagement
         try:
@@ -265,7 +272,7 @@ class FacturationTreasuryWebhook(APIView):
                 receipt = AvoirFournisseurRecu.objects.create(
                     entreprise_id=entreprise_id, source_system="django-achats",
                     source_id=credit_note_id, engagement=engagement, montant=amount,
-                    devise=str(data.get("currency") or engagement.devise),
+                    devise=devise,
                     reference=reference, date_avoir=date_avoir,
                 )
                 EngagementTresorerieService.appliquer_avoir_fournisseur(
