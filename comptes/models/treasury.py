@@ -223,3 +223,31 @@ class ReglementTresorerie(models.Model):
 
     def __str__(self):
         return f"{self.echeance_id} — {self.montant}"
+
+
+class AvoirFournisseurRecu(models.Model):
+    """Registre idempotent des avoirs fournisseurs reçus depuis django-achats."""
+
+    entreprise_id = models.CharField(max_length=255, db_index=True)
+    source_system = models.CharField(max_length=80, default="django-achats")
+    source_id = models.CharField(max_length=120)
+    engagement = models.ForeignKey(
+        EngagementTresorerie, on_delete=models.PROTECT, related_name="avoirs_fournisseurs"
+    )
+    montant = models.DecimalField(max_digits=15, decimal_places=2)
+    devise = models.CharField(max_length=10, default="XOF")
+    reference = models.CharField(max_length=120, blank=True, default="")
+    date_avoir = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["entreprise_id", "source_system", "source_id"],
+                name="avoir_fournisseur_source_unique",
+            ),
+            models.CheckConstraint(
+                condition=Q(montant__gt=0),
+                name="avoir_fournisseur_montant_positif",
+            ),
+        ]
