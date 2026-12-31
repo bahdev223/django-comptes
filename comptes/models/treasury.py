@@ -203,6 +203,9 @@ class ReglementTresorerie(models.Model):
         "comptes.MouvementCompte", on_delete=models.PROTECT, related_name="reglement_tresorerie"
     )
     montant = models.DecimalField(max_digits=15, decimal_places=2)
+    date_valeur = models.DateField(default=timezone.localdate)
+    mode_paiement = models.CharField(max_length=40, blank=True, default="")
+    piece_reference = models.CharField(max_length=120, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
