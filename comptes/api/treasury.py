@@ -27,6 +27,25 @@ class CategorieTresorerieSerializer(serializers.ModelSerializer):
         read_only_fields = ["entreprise_id", "created_at", "updated_at"]
 
 
+class CategorieTresorerieViewSet(EntrepriseScopedViewSetMixin, viewsets.ModelViewSet):
+    queryset = CategorieTresorerie.objects.all()
+    serializer_class = CategorieTresorerieSerializer
+    permission_classes = [ComptesPermission]
+    entreprise_scope_field = "entreprise_id"
+    filterset_fields = ["sens", "nature", "active"]
+    search_fields = ["code", "libelle"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if scoping_enabled():
+            qs = qs.filter(entreprise_id=self.get_entreprise_id())
+        return qs
+
+    def perform_create(self, serializer):
+        entreprise_id = self.get_entreprise_id() if scoping_enabled() else self.request.data.get("entreprise_id", "")
+        serializer.save(entreprise_id=entreprise_id)
+
+
 class EcheanceTresorerieSerializer(serializers.ModelSerializer):
     montant_regle = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
     reste_a_payer = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
