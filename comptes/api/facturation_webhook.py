@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 from datetime import date
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -10,7 +11,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import Compte, EcheanceTresorerie, EngagementTresorerie
+from ..models import Compte, EcheanceTresorerie, EngagementTresorerie, MouvementCompte
 from ..services import EngagementTresorerieService
 
 
@@ -121,7 +122,37 @@ class FacturationTreasuryWebhook(APIView):
         compte = Compte.objects.filter(pk=account_id, entreprise_id=entreprise_id).first()
         if compte is None:
             raise ValueError("Le compte configuré pour le mode de paiement est introuvable.")
-        amount = data["montant"]
+        amount = Decimal(str(data["montant"]))
+        idempotency_key = data.get("transaction_uuid")
+
+        # Un webhook peut être rejoué après un paiement qui a soldé
+        # entièrement son échéance. Retrouver d'abord le mouvement déjà créé
+        # évite de fabriquer une nouvelle échéance pour le même paiement.
+        if idempotency_key:
+            existing_movement = MouvementCompte.objects.select_related(
+                "reglement_tresorerie__echeance"
+            ).filter(
+                entreprise_id=entreprise_id,
+                idempotency_key=idempotency_key,
+            ).first()
+            if existing_movement is not None:
+                existing_reglement = getattr(
+                    existing_movement, "reglement_tresorerie", None
+                )
+                if existing_reglement is None:
+                    raise ValueError(
+                        "La clé de paiement existe déjà sans règlement de trésorerie associé."
+                    )
+                if (
+                    existing_movement.compte_id != compte.pk
+                    or existing_movement.montant != amount
+                    or existing_reglement.echeance.engagement_id != engagement.pk
+                ):
+                    raise ValueError(
+                        "Cette clé de paiement est déjà associée à un règlement différent."
+                    )
+                return existing_movement
+
         echeance = engagement.echeances.filter(
             statut__in=["PREVUE", "PARTIELLE"]
         ).order_by("date_echeance", "pk").first()
@@ -142,7 +173,7 @@ class FacturationTreasuryWebhook(APIView):
             compte=compte,
             montant=amount,
             user=None,
-            idempotency_key=data.get("transaction_uuid"),
+            idempotency_key=idempotency_key,
             reference=data.get("reference", ""),
             mode_paiement=payment_method,
             piece_reference=data.get("reference", ""),
