@@ -58,6 +58,9 @@ class FacturationTreasuryWebhook(APIView):
             if event_type == "supplier_invoice.received":
                 result = self._supplier_invoice_received(entreprise_id, data, payload)
                 return Response({"accepted": True, "engagement_uuid": str(result.uuid)}, status=200)
+            if event_type == "supplier_invoice.cancelled":
+                result = self._supplier_invoice_cancelled(entreprise_id, data, payload)
+                return Response({"accepted": True, "engagement_uuid": str(result.uuid), "cancelled": True}, status=200)
             return Response({"detail": "Type d'événement non pris en charge."}, status=400)
         except (ValueError, TypeError, KeyError, InvalidOperation, DjangoValidationError) as exc:
             return Response({"detail": str(exc)}, status=422)
@@ -189,6 +192,43 @@ class FacturationTreasuryWebhook(APIView):
         from ..signals.tresorerie import facture_fournisseur_recue
         facture_fournisseur_recue.send(
             sender=FacturationTreasuryWebhook, payload=payload, engagement=engagement
+        )
+        return engagement
+
+    @staticmethod
+    @transaction.atomic
+    def _supplier_invoice_cancelled(entreprise_id, data, payload):
+        """Annule l'engagement fournisseur sans effacer les règlements ni l'écriture source."""
+        source_id = str(data.get("invoice_id") or "")
+        if not source_id:
+            raise ValueError("invoice_id obligatoire pour annuler une facture fournisseur.")
+        engagement = EngagementTresorerie.objects.select_for_update().filter(
+            entreprise_id=entreprise_id,
+            source_system="django-achats",
+            source_type="supplier_invoice",
+            source_id=source_id,
+        ).first()
+        if engagement is None:
+            raise ValueError(
+                "Engagement fournisseur introuvable ; l'événement de réception doit être traité avant l'annulation."
+            )
+        operation_date = date.fromisoformat(data.get("cancelled_at") or date.today().isoformat())
+        reason = str(data.get("reason") or "").strip()
+        if not reason:
+            raise ValueError("Le motif d'annulation de la facture fournisseur est obligatoire.")
+
+        # annuler_engagement refuse toute annulation si un règlement existe :
+        # un avoir ou l'annulation préalable des paiements est alors nécessaire.
+        EngagementTresorerieService.annuler_engagement(
+            engagement=engagement, user=None, raison=reason
+        )
+        from ..signals.tresorerie import facture_fournisseur_annulee
+        facture_fournisseur_annulee.send(
+            sender=FacturationTreasuryWebhook,
+            payload=payload,
+            engagement=engagement,
+            date_annulation=operation_date,
+            raison=reason,
         )
         return engagement
 
