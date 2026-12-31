@@ -14,7 +14,11 @@ from ..models import (
     StatutMouvement,
 )
 from ..permissions import require_comptes_permission
-from ..signals.mouvement import mouvement_annule, mouvement_valide
+from ..signals.mouvement import (
+    mouvement_annule,
+    mouvement_annulation_en_cours,
+    mouvement_valide,
+)
 
 
 class MouvementCompteService:
@@ -298,6 +302,16 @@ class MouvementCompteService:
             source_reference=mouvement.source_reference,
             created_by=user,
             mouvement_parent=mouvement,
+        )
+
+        # Critical accounting integrations run inside this transaction. If a
+        # receiver cannot post the counter-entry, the movement cancellation,
+        # reversal movement and balance update are all rolled back.
+        mouvement_annulation_en_cours.send(
+            sender=MouvementCompteService,
+            instance=mouvement,
+            annulation=annulation,
+            user=user,
         )
 
         MouvementCompteService._mettre_a_jour_solde(
