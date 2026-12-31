@@ -52,7 +52,7 @@ class PrevisionnelTresorerieSelector:
                 continue
             engagement = echeance.engagement
             flux_par_devise[engagement.devise].append({
-                "date": echeance.date_echeance,
+                "date": max(echeance.date_echeance, today),\n                "date_echeance_initiale": echeance.date_echeance,
                 "sens": engagement.sens,
                 "montant": reste,
                 "engagement_uuid": str(engagement.uuid),
@@ -103,7 +103,7 @@ class PrevisionnelTresorerieSelector:
                 "solde_reel": str(solde_initial),
                 "courbe": courbe,
                 "echeances": [
-                    {**item, "date": item["date"].isoformat(), "montant": str(item["montant"])}
+                    {**item, "date": item["date"].isoformat(), "date_echeance_initiale": item["date_echeance_initiale"].isoformat(), "montant": str(item["montant"])}
                     for item in flux
                 ],
             }
