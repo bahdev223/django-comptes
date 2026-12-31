@@ -1,4 +1,4 @@
-from django.urls import include, path
+from django.urls import include, path\nfrom .api.facturation_webhook import FacturationTreasuryWebhook
 from rest_framework.routers import DefaultRouter
 
 from .api.views import (
@@ -33,7 +33,7 @@ router.register(r"categories-tresorerie", CategorieTresorerieViewSet)
 router.register(r"engagements", EngagementTresorerieViewSet)
 router.register(r"echeances", EcheanceTresorerieViewSet)
 
-urlpatterns = [
+urlpatterns = [\n    path("integrations/facturation/events/", FacturationTreasuryWebhook.as_view(), name="facturation-treasury-events"),
     path("previsionnel/", PrevisionnelTresorerieAPIView.as_view(), name="previsionnel-tresorerie"),
     path("", include(router.urls)),
 ]
