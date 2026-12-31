@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.crypto import constant_time_compare
 from rest_framework import status
@@ -60,6 +60,7 @@ class FacturationTreasuryWebhook(APIView):
             return Response({"detail": str(exc)}, status=422)
 
     @staticmethod
+    @transaction.atomic
     def _invoice_issued(entreprise_id, data, payload):
         source_system = data.get("source_system", "saheldigital-facturation")
         source_type = data.get("source_type", "invoice")
@@ -79,23 +80,36 @@ class FacturationTreasuryWebhook(APIView):
             )
             return existing
         tiers = data.get("tiers") or {}
-        engagement = EngagementTresorerieService.creer_engagement(
-            entreprise_id=entreprise_id,
-            sens="ENTREE",
-            libelle=data.get("libelle") or "Facture client {}".format(data.get("source_reference", "")),
-            montant_total=data["montant_total"],
-            devise=data.get("devise", "XOF"),
-            date_echeance=date.fromisoformat(data["date_echeance"]) if data.get("date_echeance") else None,
-            tiers_type=tiers.get("type", "CLIENT"),
-            tiers_id=str(tiers.get("code_tiers", "")),
-            tiers_nom=tiers.get("nom", ""),
-            source_system=source_system,
-            source_type=source_type,
-            source_id=source_id,
-            source_reference=data.get("source_reference", ""),
-            facture_emise=True,
-            notes="Synchronisé depuis Sɔngɔsɛbɛn.",
-        )
+        try:
+            # The unique source constraint is the final concurrency guard.
+            # A nested savepoint lets a racing duplicate recover the winner.
+            with transaction.atomic():
+                engagement = EngagementTresorerieService.creer_engagement(
+                    entreprise_id=entreprise_id,
+                    sens="ENTREE",
+                    libelle=data.get("libelle") or "Facture client {}".format(data.get("source_reference", "")),
+                    montant_total=data["montant_total"],
+                    devise=data.get("devise", "XOF"),
+                    date_echeance=date.fromisoformat(data["date_echeance"]) if data.get("date_echeance") else None,
+                    tiers_type=tiers.get("type", "CLIENT"),
+                    tiers_id=str(tiers.get("code_tiers", "")),
+                    tiers_nom=tiers.get("nom", ""),
+                    source_system=source_system,
+                    source_type=source_type,
+                    source_id=source_id,
+                    source_reference=data.get("source_reference", ""),
+                    facture_emise=True,
+                    notes="Synchronisé depuis Sɔngɔsɛbɛn.",
+                )
+        except IntegrityError:
+            engagement = EngagementTresorerie.objects.filter(
+                entreprise_id=entreprise_id,
+                source_system=source_system,
+                source_type=source_type,
+                source_id=source_id,
+            ).first()
+            if engagement is None:
+                raise
         facture_client_emise.send(
             sender=FacturationTreasuryWebhook, payload=payload, engagement=engagement
         )
