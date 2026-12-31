@@ -147,7 +147,7 @@ class EngagementTresorerieService:
             "timestamp": timezone.now().isoformat(),
             "entreprise_id": engagement.entreprise_id,
             "data": {
-                "transaction_uuid": str(mouvement.pk),
+                "transaction_uuid": str(reglement.uuid),
                 "engagement_uuid": str(engagement.uuid),
                 "echeance_uuid": str(echeance.uuid),
                 "type_flux": "ENCAISSEMENT" if engagement.sens == SensFluxTresorerie.ENTREE else "DECAISSEMENT",
@@ -181,7 +181,7 @@ class EngagementTresorerieService:
                     "montant_total_engagement": format(engagement.montant_total, "f"),
                     "cumul_paye": format(engagement.montant_regle, "f"),
                     "reste_a_payer": format(engagement.reste_a_payer, "f"),
-                    "facture_emise": engagement.facture_emise,
+                    "facture_emise": engagement.facture_emise,\n                    "source_system": engagement.source_system,\n                    "source_type": engagement.source_type,\n                    "source_id": engagement.source_id,
                 },
             },
         }
