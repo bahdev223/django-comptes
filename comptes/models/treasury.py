@@ -67,7 +67,7 @@ class EngagementTresorerie(models.Model):
     sens = models.CharField(max_length=10, choices=SensFluxTresorerie.choices)
     libelle = models.CharField(max_length=255)
     montant_total = models.DecimalField(
-        max_digits=15, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
+        max_digits=15, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))]
     )
     devise = models.CharField(max_length=10, default="XOF")
     categorie = models.ForeignKey(
@@ -102,7 +102,7 @@ class EngagementTresorerie(models.Model):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(montant_total__gt=0), name="eng_tresorerie_montant_positif"
+                condition=Q(montant_total__gte=0), name="eng_tresorerie_montant_nonnegatif"
             ),
             models.UniqueConstraint(
                 fields=["entreprise_id", "source_system", "source_type", "source_id"],
@@ -125,7 +125,9 @@ class EngagementTresorerie(models.Model):
         if self.statut == StatutEngagementTresorerie.ANNULE:
             return self.statut
         paye = self.montant_regle
-        if paye <= 0:
+        if self.montant_total == 0:
+            statut = StatutEngagementTresorerie.SOLDE
+        elif paye <= 0:
             statut = StatutEngagementTresorerie.OUVERT
         elif paye < self.montant_total:
             statut = StatutEngagementTresorerie.PARTIEL
