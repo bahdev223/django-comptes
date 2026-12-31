@@ -97,8 +97,8 @@ class EngagementTresorerie(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["entreprise_id", "statut"]),
-            models.Index(fields=["source_system", "source_type", "source_id"]),
+            models.Index(fields=["entreprise_id", "statut"], name="eng_tenant_status_idx"),
+            models.Index(fields=["source_system", "source_type", "source_id"], name="eng_source_ref_idx"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -163,7 +163,7 @@ class EcheanceTresorerie(models.Model):
 
     class Meta:
         ordering = ["date_echeance", "id"]
-        indexes = [models.Index(fields=["date_echeance", "statut"])]
+        indexes = [models.Index(fields=["date_echeance", "statut"], name="ech_due_status_idx")]
         constraints = [
             models.CheckConstraint(
                 condition=Q(montant__gt=0), name="ech_tresorerie_montant_positif"
