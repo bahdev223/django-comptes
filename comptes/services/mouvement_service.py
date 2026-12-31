@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
@@ -19,6 +20,7 @@ from ..signals.mouvement import (
     mouvement_annulation_en_cours,
     mouvement_valide,
 )
+from ..signals.tresorerie import transaction_realisee
 
 
 class MouvementCompteService:
@@ -260,6 +262,43 @@ class MouvementCompteService:
                 montant=montant,
                 user=user,
             ))
+            if source_type != "engagement_tresorerie":
+                transaction_uuid = uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    "django-comptes:{}:{}".format(mouvement.entreprise_id, mouvement.pk),
+                )
+                event_payload = {
+                    "event_id": str(uuid.uuid4()),
+                    "event_type": "transaction.realisee",
+                    "timestamp": mouvement.date.isoformat(),
+                    "entreprise_id": mouvement.entreprise_id,
+                    "data": {
+                        "transaction_uuid": str(transaction_uuid),
+                        "type_flux": "ENCAISSEMENT" if mouvement.est_entree else "DECAISSEMENT",
+                        "statut": "REALISE",
+                        "libelle": mouvement.libelle,
+                        "montant": format(mouvement.montant, "f"),
+                        "devise": mouvement.compte.devise_id,
+                        "date_valeur": mouvement.date.date().isoformat(),
+                        "compte_tresorerie": {
+                            "code_interne": mouvement.compte.code,
+                            "nom": mouvement.compte.nom,
+                        },
+                        "source": {
+                            "system": mouvement.source_system,
+                            "type": mouvement.source_type,
+                            "id": mouvement.source_id,
+                            "reference": mouvement.source_reference,
+                        },
+                    },
+                }
+                transaction.on_commit(lambda: transaction_realisee.send(
+                    sender=MouvementCompteService,
+                    payload=event_payload,
+                    mouvement=mouvement,
+                    engagement=None,
+                    echeance=None,
+                ))
 
         return mouvement
 
