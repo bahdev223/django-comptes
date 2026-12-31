@@ -96,15 +96,15 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="engagementtresorerie",
-            index=models.Index(fields=["entreprise_id", "statut"], name="comptes_eng_entrepri_3e4d1b_idx"),
+            index=models.Index(fields=["entreprise_id", "statut"], name="eng_tenant_status_idx"),
         ),
         migrations.AddIndex(
             model_name="engagementtresorerie",
-            index=models.Index(fields=["source_system", "source_type", "source_id"], name="comptes_eng_source__9a1c3f_idx"),
+            index=models.Index(fields=["source_system", "source_type", "source_id"], name="eng_source_ref_idx"),
         ),
         migrations.AddIndex(
             model_name="echeancetresorerie",
-            index=models.Index(fields=["date_echeance", "statut"], name="comptes_ech_date_e_1d3b0f_idx"),
+            index=models.Index(fields=["date_echeance", "statut"], name="ech_due_status_idx"),
         ),
         migrations.AddConstraint(
             model_name="reglementtresorerie",
