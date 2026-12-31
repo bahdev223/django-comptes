@@ -51,3 +51,4 @@ __all__ = [
     "ComptesManager",
     "ComptesQuerySet",
 ]
+from .treasury import AvoirFournisseurRecu
