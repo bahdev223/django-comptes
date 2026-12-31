@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -59,7 +59,7 @@ class FacturationTreasuryWebhook(APIView):
                 result = self._supplier_invoice_received(entreprise_id, data, payload)
                 return Response({"accepted": True, "engagement_uuid": str(result.uuid)}, status=200)
             return Response({"detail": "Type d'événement non pris en charge."}, status=400)
-        except (ValueError, DjangoValidationError) as exc:
+        except (ValueError, InvalidOperation, DjangoValidationError) as exc:
             return Response({"detail": str(exc)}, status=422)
 
     @staticmethod
