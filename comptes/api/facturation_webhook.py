@@ -56,7 +56,7 @@ class FacturationTreasuryWebhook(APIView):
                 result = self._payment_recorded(entreprise_id, org_config, data)
                 return Response({"accepted": True, "mouvement_id": result.pk}, status=200)
             if event_type == "supplier_invoice.received":
-                result = self._supplier_invoice_received(entreprise_id, data)
+                result = self._supplier_invoice_received(entreprise_id, data, payload)
                 return Response({"accepted": True, "engagement_uuid": str(result.uuid)}, status=200)
             return Response({"detail": "Type d'événement non pris en charge."}, status=400)
         except (ValueError, DjangoValidationError) as exc:
@@ -120,7 +120,7 @@ class FacturationTreasuryWebhook(APIView):
 
     @staticmethod
     @transaction.atomic
-    def _supplier_invoice_received(entreprise_id, data):
+    def _supplier_invoice_received(entreprise_id, data, payload):
         """Create one outgoing commitment with the supplier's contractual schedule."""
         source_id = str(data.get("invoice_id") or "")
         if not source_id:
@@ -135,6 +135,10 @@ class FacturationTreasuryWebhook(APIView):
         }
         existing = EngagementTresorerie.objects.filter(**source_filter).first()
         if existing:
+            from ..signals.tresorerie import facture_fournisseur_recue
+            facture_fournisseur_recue.send(
+                sender=FacturationTreasuryWebhook, payload=payload, engagement=existing
+            )
             return existing
 
         due_dates = data.get("due_dates") or []
@@ -182,6 +186,10 @@ class FacturationTreasuryWebhook(APIView):
             engagement = EngagementTresorerie.objects.filter(**source_filter).first()
             if engagement is None:
                 raise
+        from ..signals.tresorerie import facture_fournisseur_recue
+        facture_fournisseur_recue.send(
+            sender=FacturationTreasuryWebhook, payload=payload, engagement=engagement
+        )
         return engagement
 
     @staticmethod
