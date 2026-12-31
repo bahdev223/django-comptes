@@ -12,7 +12,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import Compte, EcheanceTresorerie, EngagementTresorerie, MouvementCompte
+from ..models import AvoirFournisseurRecu, Compte, EcheanceTresorerie, EngagementTresorerie, MouvementCompte
 from ..services import EngagementTresorerieService
 
 
@@ -251,18 +251,40 @@ class FacturationTreasuryWebhook(APIView):
         ).first()
         if engagement is None:
             raise ValueError("Engagement fournisseur source introuvable.")
-        # Idempotence by credit-note identifier is enforced in a dedicated
-        # source registry before this handler is invoked by the webhook.
-        EngagementTresorerieService.appliquer_avoir_fournisseur(
-            engagement=engagement, montant=amount, user=None
-        )
+        date_avoir = date.fromisoformat(data["issued_at"])
+        reference = str(data.get("credit_note_number") or credit_note_id)
+        existing = AvoirFournisseurRecu.objects.filter(
+            entreprise_id=entreprise_id, source_system="django-achats", source_id=credit_note_id
+        ).first()
+        if existing:
+            if existing.engagement_id != engagement.pk or existing.montant != amount:
+                raise ValueError("Cet identifiant d'avoir est déjà associé à un autre montant ou engagement.")
+            return engagement
+        try:
+            with transaction.atomic():
+                receipt = AvoirFournisseurRecu.objects.create(
+                    entreprise_id=entreprise_id, source_system="django-achats",
+                    source_id=credit_note_id, engagement=engagement, montant=amount,
+                    devise=str(data.get("currency") or engagement.devise),
+                    reference=reference, date_avoir=date_avoir,
+                )
+                EngagementTresorerieService.appliquer_avoir_fournisseur(
+                    engagement=engagement, montant=amount, user=None
+                )
+        except IntegrityError:
+            receipt = AvoirFournisseurRecu.objects.filter(
+                entreprise_id=entreprise_id, source_system="django-achats", source_id=credit_note_id
+            ).first()
+            if receipt is None or receipt.engagement_id != engagement.pk or receipt.montant != amount:
+                raise
+            return engagement
         from ..signals.tresorerie import facture_fournisseur_avoir_recu
         facture_fournisseur_avoir_recu.send(
             sender=FacturationTreasuryWebhook,
             payload=payload,
             engagement=engagement,
             credit_note_id=credit_note_id,
-            date_avoir=date.fromisoformat(data["issued_at"]),
+            date_avoir=date_avoir,
         )
         return engagement
 
