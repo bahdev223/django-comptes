@@ -55,6 +55,9 @@ class FacturationTreasuryWebhook(APIView):
             if event_type == "transaction.realisee":
                 result = self._payment_recorded(entreprise_id, org_config, data)
                 return Response({"accepted": True, "mouvement_id": result.pk}, status=200)
+            if event_type == "supplier_invoice.received":
+                result = self._supplier_invoice_received(entreprise_id, data)
+                return Response({"accepted": True, "engagement_uuid": str(result.uuid)}, status=200)
             return Response({"detail": "Type d'événement non pris en charge."}, status=400)
         except (ValueError, DjangoValidationError) as exc:
             return Response({"detail": str(exc)}, status=422)
@@ -113,6 +116,60 @@ class FacturationTreasuryWebhook(APIView):
         facture_client_emise.send(
             sender=FacturationTreasuryWebhook, payload=payload, engagement=engagement
         )
+        return engagement
+
+    @staticmethod
+    @transaction.atomic
+    def _supplier_invoice_received(entreprise_id, data):
+        """Create one outgoing commitment with the supplier's contractual schedule."""
+        source_id = str(data.get("invoice_id") or "")
+        if not source_id:
+            raise ValueError("invoice_id obligatoire pour une facture fournisseur.")
+        source_system = "django-achats"
+        source_type = "supplier_invoice"
+        existing = EngagementTresorerie.objects.filter(
+            entreprise_id=entreprise_id,
+            source_system=source_system,
+            source_type=source_type,
+            source_id=source_id,
+        ).first()
+        if existing:
+            return existing
+
+        due_dates = data.get("due_dates") or []
+        if not due_dates:
+            raise ValueError("La facture fournisseur doit comporter au moins une échéance.")
+        amount = Decimal(str(data.get("total_amount", "0")))
+        due_total = sum((Decimal(str(item["amount"])) for item in due_dates), Decimal("0"))
+        if amount <= 0 or due_total != amount:
+            raise ValueError("Le total des échéances doit correspondre au montant TTC.")
+
+        tiers_id = str(data.get("supplier_id") or "")
+        tiers_name = str(data.get("supplier_name") or "")
+        source_reference = str(data.get("invoice_number") or source_id)
+        engagement = EngagementTresorerieService.creer_engagement(
+            entreprise_id=entreprise_id,
+            sens="SORTIE",
+            libelle="Facture fournisseur {}".format(source_reference),
+            montant_total=amount,
+            devise=data.get("currency", "XOF"),
+            tiers_type="FOURNISSEUR",
+            tiers_id=tiers_id,
+            tiers_nom=tiers_name,
+            source_system=source_system,
+            source_type=source_type,
+            source_id=source_id,
+            source_reference=source_reference,
+            facture_emise=True,
+            notes="Synchronisé depuis django-achats.",
+        )
+        for item in sorted(due_dates, key=lambda row: (row["due_date"], row.get("sequence", 0))):
+            EngagementTresorerieService.ajouter_echeance(
+                engagement=engagement,
+                montant=Decimal(str(item["amount"])),
+                date_echeance=date.fromisoformat(item["due_date"]),
+                libelle=item.get("label") or "Échéance facture fournisseur {}".format(source_reference),
+            )
         return engagement
 
     @staticmethod
