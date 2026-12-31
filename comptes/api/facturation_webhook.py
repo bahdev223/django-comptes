@@ -48,7 +48,7 @@ class FacturationTreasuryWebhook(APIView):
 
         try:
             if event_type == "engagement.facture_emise":
-                result = self._invoice_issued(entreprise_id, data)
+                result = self._invoice_issued(entreprise_id, data, payload)
                 return Response({"accepted": True, "engagement_uuid": str(result.uuid)}, status=200)
             if event_type == "transaction.realisee":
                 result = self._payment_recorded(entreprise_id, org_config, data)
@@ -58,7 +58,7 @@ class FacturationTreasuryWebhook(APIView):
             return Response({"detail": str(exc)}, status=422)
 
     @staticmethod
-    def _invoice_issued(entreprise_id, data):
+    def _invoice_issued(entreprise_id, data, payload):
         source_system = data.get("source_system", "saheldigital-facturation")
         source_type = data.get("source_type", "invoice")
         source_id = str(data.get("source_id") or "")
@@ -70,7 +70,11 @@ class FacturationTreasuryWebhook(APIView):
             source_type=source_type,
             source_id=source_id,
         ).first()
+        from ..signals.tresorerie import facture_client_emise
         if existing:
+            facture_client_emise.send(
+                sender=FacturationTreasuryWebhook, payload=payload, engagement=existing
+            )
             return existing
         tiers = data.get("tiers") or {}
         engagement = EngagementTresorerieService.creer_engagement(
@@ -89,6 +93,9 @@ class FacturationTreasuryWebhook(APIView):
             source_reference=data.get("source_reference", ""),
             facture_emise=True,
             notes="Synchronisé depuis Sɔngɔsɛbɛn.",
+        )
+        facture_client_emise.send(
+            sender=FacturationTreasuryWebhook, payload=payload, engagement=engagement
         )
         return engagement
 
