@@ -195,7 +195,7 @@ class EngagementTresorerieService:
     @transaction.atomic
     def annuler_engagement(*, engagement, user=None, raison=""):
         engagement = EngagementTresorerie.objects.select_for_update().get(pk=engagement.pk)
-        if engagement.reglements.exists():
+        if ReglementTresorerie.objects.filter(echeance__engagement=engagement).exists():
             raise ValueError(
                 "Un engagement déjà réglé ne peut pas être annulé directement. "
                 "Annulez d'abord les mouvements de règlement."
