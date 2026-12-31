@@ -1,0 +1,143 @@
+import hashlib
+import hmac
+import json
+from datetime import date
+
+from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.crypto import constant_time_compare
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from ..models import Compte, EcheanceTresorerie, EngagementTresorerie
+from ..services import EngagementTresorerieService
+
+
+class FacturationTreasuryWebhook(APIView):
+    """HMAC-authenticated inbound events from the standalone billing service."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+        config = getattr(settings, "TREASURY_INTEGRATION_CONFIG", {}) or {}
+        secret = str(config.get("SECRET", ""))
+        supplied = request.headers.get("X-SahelDigital-Signature", "")
+        if not secret or not supplied.startswith("sha256="):
+            return Response({"detail": "Signature absente ou intégration non configurée."}, status=401)
+        expected = "sha256=" + hmac.new(
+            secret.encode("utf-8"), request.body, hashlib.sha256
+        ).hexdigest()
+        if not constant_time_compare(expected, supplied):
+            return Response({"detail": "Signature invalide."}, status=401)
+
+        try:
+            payload = json.loads(request.body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return Response({"detail": "JSON invalide."}, status=400)
+        event_type = payload.get("event_type")
+        data = payload.get("data") or {}
+        billing_org_id = str(payload.get("entreprise_id") or "")
+        org_config = (config.get("ORGANIZATIONS", {}) or {}).get(billing_org_id)
+        if not org_config:
+            return Response({"detail": "Entreprise de facturation non associée à une entreprise de trésorerie."}, status=403)
+        entreprise_id = str(org_config.get("ENTREPRISE_ID") or "")
+        if not entreprise_id:
+            return Response({"detail": "Mapping entreprise incomplet."}, status=500)
+
+        try:
+            if event_type == "engagement.facture_emise":
+                result = self._invoice_issued(entreprise_id, data)
+                return Response({"accepted": True, "engagement_uuid": str(result.uuid)}, status=200)
+            if event_type == "transaction.realisee":
+                result = self._payment_recorded(entreprise_id, org_config, data)
+                return Response({"accepted": True, "mouvement_id": result.pk}, status=200)
+            return Response({"detail": "Type d'événement non pris en charge."}, status=400)
+        except (ValueError, DjangoValidationError) as exc:
+            return Response({"detail": str(exc)}, status=422)
+
+    @staticmethod
+    def _invoice_issued(entreprise_id, data):
+        source_system = data.get("source_system", "saheldigital-facturation")
+        source_type = data.get("source_type", "invoice")
+        source_id = str(data.get("source_id") or "")
+        if not source_id:
+            raise ValueError("source_id obligatoire.")
+        existing = EngagementTresorerie.objects.filter(
+            entreprise_id=entreprise_id,
+            source_system=source_system,
+            source_type=source_type,
+            source_id=source_id,
+        ).first()
+        if existing:
+            return existing
+        tiers = data.get("tiers") or {}
+        engagement = EngagementTresorerieService.creer_engagement(
+            entreprise_id=entreprise_id,
+            sens="ENTREE",
+            libelle=data.get("libelle") or "Facture client {}".format(data.get("source_reference", "")),
+            montant_total=data["montant_total"],
+            devise=data.get("devise", "XOF"),
+            date_echeance=date.fromisoformat(data["date_echeance"]) if data.get("date_echeance") else None,
+            tiers_type=tiers.get("type", "CLIENT"),
+            tiers_id=str(tiers.get("code_tiers", "")),
+            tiers_nom=tiers.get("nom", ""),
+            source_system=source_system,
+            source_type=source_type,
+            source_id=source_id,
+            source_reference=data.get("source_reference", ""),
+            facture_emise=True,
+            notes="Synchronisé depuis Sɔngɔsɛbɛn.",
+        )
+        return engagement
+
+    @staticmethod
+    def _payment_recorded(entreprise_id, org_config, data):
+        engagement_data = data.get("engagement") or {}
+        source_id = str(engagement_data.get("source_id") or data.get("source_id") or "")
+        source_system = engagement_data.get("source_system", "saheldigital-facturation")
+        source_type = engagement_data.get("source_type", "invoice")
+        engagement = EngagementTresorerie.objects.filter(
+            entreprise_id=entreprise_id,
+            source_system=source_system,
+            source_type=source_type,
+            source_id=source_id,
+        ).first()
+        if engagement is None:
+            raise ValueError("Facture source introuvable dans la trésorerie ; événement à rejouer.")
+        payment_method = str(data.get("mode_paiement") or "")
+        account_map = org_config.get("COMPTES_PAR_MODE_PAIEMENT", {}) or {}
+        account_id = account_map.get(payment_method)
+        if not account_id:
+            raise ValueError("Aucun compte de trésorerie configuré pour le mode {}.".format(payment_method))
+        compte = Compte.objects.filter(pk=account_id, entreprise_id=entreprise_id).first()
+        if compte is None:
+            raise ValueError("Le compte configuré pour le mode de paiement est introuvable.")
+        amount = data["montant"]
+        echeance = engagement.echeances.filter(
+            statut__in=["PREVUE", "PARTIELLE"]
+        ).order_by("date_echeance", "pk").first()
+        if echeance is None:
+            echeance = EngagementTresorerieService.ajouter_echeance(
+                engagement=engagement,
+                montant=amount,
+                date_echeance=date.fromisoformat(data.get("date_valeur") or date.today().isoformat()),
+                compte=compte,
+                libelle=data.get("libelle", engagement.libelle),
+            )
+        elif echeance.compte_id is None:
+            echeance = EngagementTresorerieService.modifier_echeance(
+                echeance=echeance, compte=compte
+            )
+        return EngagementTresorerieService.regler_echeance(
+            echeance=echeance,
+            compte=compte,
+            montant=amount,
+            user=None,
+            idempotency_key=data.get("transaction_uuid"),
+            reference=data.get("reference", ""),
+            mode_paiement=payment_method,
+            piece_reference=data.get("reference", ""),
+            date_valeur=date.fromisoformat(data.get("date_valeur") or date.today().isoformat()),
+        )
