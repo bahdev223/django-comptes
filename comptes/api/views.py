@@ -17,7 +17,8 @@ from ..models import (
 )
 from ..permissions import ComptesPermission
 from ..scoping import EntrepriseScopedViewSetMixin, scoping_enabled
-from ..selectors import ConfigurationFinanciereSelector, DashboardSelector\nfrom ..treasury_selectors import PrevisionnelTresorerieSelector
+from ..selectors import ConfigurationFinanciereSelector, DashboardSelector
+from ..treasury_selectors import PrevisionnelTresorerieSelector
 from ..services import (
     ClotureCompteService,
     CompteService,
