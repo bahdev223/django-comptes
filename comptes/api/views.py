@@ -17,7 +17,7 @@ from ..models import (
 )
 from ..permissions import ComptesPermission
 from ..scoping import EntrepriseScopedViewSetMixin, scoping_enabled
-from ..selectors import ConfigurationFinanciereSelector, DashboardSelector
+from ..selectors import ConfigurationFinanciereSelector, DashboardSelector\nfrom ..treasury_selectors import PrevisionnelTresorerieSelector
 from ..services import (
     ClotureCompteService,
     CompteService,
@@ -86,7 +86,12 @@ class CompteViewSet(EntrepriseScopedViewSetMixin, viewsets.ModelViewSet):
         tenant_filter = (
             {"entreprise_id": self.get_entreprise_id()} if scoping_enabled() else {}
         )
-        return Response(DashboardSelector(tenant_filter=tenant_filter).synthese_globale())
+        data = DashboardSelector(tenant_filter=tenant_filter).synthese_globale()
+        if scoping_enabled():
+            data["previsionnel"] = PrevisionnelTresorerieSelector(
+                self.get_entreprise_id()
+            ).synthese()
+        return Response(data)
 
     @action(detail=False, methods=["get"])
     def configuration(self, request):
