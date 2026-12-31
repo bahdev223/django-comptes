@@ -13,3 +13,6 @@ facture_client_emise = django.dispatch.Signal()
 
 # Facture fournisseur reçue : constate la dette et ses ventilations comptables.
 facture_fournisseur_recue = django.dispatch.Signal()
+
+# Annulation d'une facture fournisseur : contrepassation de la dette source.
+facture_fournisseur_annulee = django.dispatch.Signal()
