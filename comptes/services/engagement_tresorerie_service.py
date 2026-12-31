@@ -34,6 +34,12 @@ class EngagementTresorerieService:
             raise ValueError("Le montant de l'engagement doit être positif.")
         if categorie and categorie.entreprise_id != entreprise_id:
             raise ValueError("La catégorie appartient à une autre entreprise.")
+        if categorie and categorie.sens != sens:
+            raise ValueError("Le sens de la catégorie ne correspond pas à celui de l'engagement.")
+        if compte and compte.entreprise_id != entreprise_id:
+            raise ValueError("Le compte appartient à une autre entreprise.")
+        if compte and compte.devise_id != devise:
+            raise ValueError("La devise du compte ne correspond pas à celle de l'engagement.")
         engagement = EngagementTresorerie.objects.create(
             entreprise_id=entreprise_id,
             sens=sens,
@@ -81,6 +87,8 @@ class EngagementTresorerieService:
             raise ValueError("Le total des échéances dépasse le montant de l'engagement.")
         if compte and compte.entreprise_id != engagement.entreprise_id:
             raise ValueError("Le compte appartient à une autre entreprise.")
+        if compte and compte.devise_id != engagement.devise:
+            raise ValueError("La devise du compte ne correspond pas à celle de l'engagement.")
         return EcheanceTresorerie.objects.create(
             engagement=engagement, montant=montant, date_echeance=date_echeance,
             compte=compte, libelle=libelle or engagement.libelle,
