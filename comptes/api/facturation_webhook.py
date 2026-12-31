@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
+from django.db import transaction
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.crypto import constant_time_compare
 from rest_framework import status
@@ -101,12 +102,13 @@ class FacturationTreasuryWebhook(APIView):
         return engagement
 
     @staticmethod
+    @transaction.atomic
     def _payment_recorded(entreprise_id, org_config, data):
         engagement_data = data.get("engagement") or {}
         source_id = str(engagement_data.get("source_id") or data.get("source_id") or "")
         source_system = engagement_data.get("source_system", "saheldigital-facturation")
         source_type = engagement_data.get("source_type", "invoice")
-        engagement = EngagementTresorerie.objects.filter(
+        engagement = EngagementTresorerie.objects.select_for_update().filter(
             entreprise_id=entreprise_id,
             source_system=source_system,
             source_type=source_type,
