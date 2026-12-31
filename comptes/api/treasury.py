@@ -115,6 +115,7 @@ class ReglementCreateSerializer(serializers.Serializer):
     reference = serializers.CharField(required=False, allow_blank=True, default="")
     mode_paiement = serializers.CharField(required=False, allow_blank=True, default="")
     piece_reference = serializers.CharField(required=False, allow_blank=True, default="")
+    date_valeur = serializers.DateField(required=False)
 
 
 class EngagementTresorerieViewSet(EntrepriseScopedViewSetMixin, viewsets.ReadOnlyModelViewSet):
@@ -230,6 +231,7 @@ class EcheanceTresorerieViewSet(EntrepriseScopedViewSetMixin, viewsets.ReadOnlyM
             reference=data.get("reference", ""),
             mode_paiement=data.get("mode_paiement", ""),
             piece_reference=data.get("piece_reference", ""),
+            date_valeur=data.get("date_valeur"),
         )
         return Response({
             "mouvement_id": mouvement.pk,
