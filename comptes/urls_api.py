@@ -14,7 +14,7 @@ router.register(r"mouvements", MouvementCompteViewSet)
 router.register(r"transferts", TransfertCompteViewSet)
 router.register(r"journaux", JournalCompteViewSet)
 router.register(r"rapprochements", RapprochementBancaireViewSet)
-router.register(r"clotures", ClotureCompteViewSet)\nrouter.register(r"engagements", EngagementTresorerieViewSet)\nrouter.register(r"echeances", EcheanceTresorerieViewSet)
+router.register(r"clotures", ClotureCompteViewSet)\nrouter.register(r"categories-tresorerie", CategorieTresorerieViewSet)\nrouter.register(r"engagements", EngagementTresorerieViewSet)\nrouter.register(r"echeances", EcheanceTresorerieViewSet)
 
 urlpatterns = [
     path("", include(router.urls)),
