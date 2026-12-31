@@ -103,7 +103,12 @@ class EngagementTresorerie(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=Q(montant_total__gt=0), name="eng_tresorerie_montant_positif"
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["entreprise_id", "source_system", "source_type", "source_id"],
+                condition=~Q(source_id=""),
+                name="eng_tresorerie_source_unique",
+            ),
         ]
 
     @property
