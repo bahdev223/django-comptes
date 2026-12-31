@@ -147,3 +147,26 @@ La CI couvre SQLite et PostgreSQL sur plusieurs versions Python et vérifie éga
 ## Licence
 
 MIT
+
+## Engagements et prévisionnel de trésorerie
+
+Le domaine trésorerie distingue désormais :
+- `EngagementTresorerie` : créance/dette ou flux attendu, y compris non encore comptabilisé ;
+- `EcheanceTresorerie` : fraction planifiée d'un engagement ;
+- `ReglementTresorerie` : lien entre une échéance et un mouvement réel (`MouvementCompte`).
+
+Un engagement peut avoir plusieurs échéances et chaque échéance peut être réglée par plusieurs mouvements. Le reliquat est calculé à partir des règlements liés ; un mouvement réel n'est jamais transformé en prévisionnel.
+
+### API
+
+- `GET /api/comptes/categories-tresorerie/`
+- `POST /api/comptes/categories-tresorerie/`
+- `GET /api/comptes/engagements/`
+- `POST /api/comptes/engagements/creer/`
+- `POST /api/comptes/engagements/{id}/echeances/`
+- `POST /api/comptes/engagements/{id}/annuler/`
+- `GET /api/comptes/echeances/`
+- `POST /api/comptes/echeances/{id}/regler/`
+- `GET /api/comptes/previsionnel/` — soldes réels et projections à 30, 60 et 90 jours par devise.
+
+Les événements `engagement_cree`, `engagement_annule`, `transaction_realisee_en_cours` et `transaction_realisee` sont exposés par `comptes.signals.tresorerie`. Le signal `transaction_realisee_en_cours` est synchrone : un récepteur comptable peut refuser l'opération et faire annuler le règlement dans la même transaction DB.
