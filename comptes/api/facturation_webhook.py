@@ -61,6 +61,9 @@ class FacturationTreasuryWebhook(APIView):
             if event_type == "supplier_invoice.cancelled":
                 result = self._supplier_invoice_cancelled(entreprise_id, data, payload)
                 return Response({"accepted": True, "engagement_uuid": str(result.uuid), "cancelled": True}, status=200)
+            if event_type == "supplier_credit_note.received":
+                result = self._supplier_credit_note_received(entreprise_id, data, payload)
+                return Response({"accepted": True, "engagement_uuid": str(result.uuid), "credit_note_applied": True}, status=200)
             return Response({"detail": "Type d'événement non pris en charge."}, status=400)
         except (ValueError, TypeError, KeyError, InvalidOperation, DjangoValidationError) as exc:
             return Response({"detail": str(exc)}, status=422)
@@ -229,6 +232,37 @@ class FacturationTreasuryWebhook(APIView):
             engagement=engagement,
             date_annulation=operation_date,
             raison=reason,
+        )
+        return engagement
+
+    @staticmethod
+    @transaction.atomic
+    def _supplier_credit_note_received(entreprise_id, data, payload):
+        invoice_id = str(data.get("invoice_id") or "")
+        credit_note_id = str(data.get("credit_note_id") or "")
+        amount = Decimal(str(data.get("total_amount") or "0"))
+        if not invoice_id or not credit_note_id or amount <= 0:
+            raise ValueError("Facture source, avoir et montant TTC positif sont obligatoires.")
+        engagement = EngagementTresorerie.objects.select_for_update().filter(
+            entreprise_id=entreprise_id,
+            source_system="django-achats",
+            source_type="supplier_invoice",
+            source_id=invoice_id,
+        ).first()
+        if engagement is None:
+            raise ValueError("Engagement fournisseur source introuvable.")
+        # Idempotence by credit-note identifier is enforced in a dedicated
+        # source registry before this handler is invoked by the webhook.
+        EngagementTresorerieService.appliquer_avoir_fournisseur(
+            engagement=engagement, montant=amount, user=None
+        )
+        from ..signals.tresorerie import facture_fournisseur_avoir_recu
+        facture_fournisseur_avoir_recu.send(
+            sender=FacturationTreasuryWebhook,
+            payload=payload,
+            engagement=engagement,
+            credit_note_id=credit_note_id,
+            date_avoir=date.fromisoformat(data["issued_at"]),
         )
         return engagement
 
