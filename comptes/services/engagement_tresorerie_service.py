@@ -96,6 +96,51 @@ class EngagementTresorerieService:
 
     @staticmethod
     @transaction.atomic
+    def modifier_echeance(*, echeance, montant=None, date_echeance=None, compte=None, libelle=None):
+        echeance = EcheanceTresorerie.objects.select_for_update().select_related(
+            "engagement"
+        ).get(pk=echeance.pk)
+        if echeance.statut == StatutEcheanceTresorerie.ANNULEE:
+            raise ValueError("Une échéance annulée ne peut pas être modifiée.")
+        engagement = EngagementTresorerie.objects.select_for_update().get(
+            pk=echeance.engagement_id
+        )
+        nouveau_montant = Decimal(str(montant)) if montant is not None else echeance.montant
+        if nouveau_montant <= 0 or nouveau_montant < echeance.montant_regle:
+            raise ValueError("Le montant ne peut pas être inférieur aux règlements déjà réalisés.")
+        autres = engagement.echeances.exclude(pk=echeance.pk).aggregate(
+            total=Sum("montant")
+        )["total"] or Decimal("0.00")
+        if autres + nouveau_montant > engagement.montant_total:
+            raise ValueError("Le total des échéances dépasse le montant de l'engagement.")
+        if compte and compte.entreprise_id != engagement.entreprise_id:
+            raise ValueError("Le compte appartient à une autre entreprise.")
+        if compte and compte.devise_id != engagement.devise:
+            raise ValueError("La devise du compte ne correspond pas à celle de l'engagement.")
+        if montant is not None:
+            echeance.montant = nouveau_montant
+        if date_echeance is not None:
+            echeance.date_echeance = date_echeance
+        if compte is not None:
+            echeance.compte = compte
+        if libelle is not None:
+            echeance.libelle = libelle
+        echeance.save()
+        return echeance
+
+    @staticmethod
+    @transaction.atomic
+    def annuler_echeance(*, echeance):
+        echeance = EcheanceTresorerie.objects.select_for_update().get(pk=echeance.pk)
+        if echeance.reglements.exists():
+            raise ValueError("Une échéance déjà réglée ne peut pas être annulée.")
+        echeance.statut = StatutEcheanceTresorerie.ANNULEE
+        echeance.save(update_fields=["statut", "updated_at"])
+        echeance.engagement.actualiser_statut()
+        return echeance
+
+    @staticmethod
+    @transaction.atomic
     def regler_echeance(
         *, echeance, compte, montant, user, idempotency_key=None,
         reference="", mode_paiement="", piece_reference="", date_valeur=None,
