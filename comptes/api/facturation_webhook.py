@@ -59,7 +59,7 @@ class FacturationTreasuryWebhook(APIView):
                 result = self._supplier_invoice_received(entreprise_id, data, payload)
                 return Response({"accepted": True, "engagement_uuid": str(result.uuid)}, status=200)
             return Response({"detail": "Type d'événement non pris en charge."}, status=400)
-        except (ValueError, InvalidOperation, DjangoValidationError) as exc:
+        except (ValueError, TypeError, KeyError, InvalidOperation, DjangoValidationError) as exc:
             return Response({"detail": str(exc)}, status=422)
 
     @staticmethod
