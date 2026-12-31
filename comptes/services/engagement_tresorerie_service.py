@@ -279,3 +279,52 @@ class EngagementTresorerieService:
             sender=EngagementTresorerieService, instance=engagement, user=user, raison=raison
         ))
         return engagement
+
+    @staticmethod
+    @transaction.atomic
+    def appliquer_avoir_fournisseur(*, engagement, montant, user=None):
+        """Réduit une dette fournisseur par avoir sans modifier les règlements historiques."""
+        engagement = EngagementTresorerie.objects.select_for_update().get(pk=engagement.pk)
+        amount = Decimal(str(montant))
+        if engagement.source_system != "django-achats" or engagement.source_type != "supplier_invoice":
+            raise ValueError("L'avoir doit cibler un engagement issu d'une facture fournisseur.")
+        if engagement.statut == StatutEngagementTresorerie.ANNULE:
+            raise ValueError("Impossible d'imputer un avoir à un engagement annulé.")
+        if amount <= 0:
+            raise ValueError("Le montant de l'avoir doit être strictement positif.")
+        if amount > engagement.reste_a_payer:
+            raise ValueError(
+                "L'avoir dépasse le solde fournisseur restant. Le reliquat créditeur doit être "
+                "traité comme un crédit fournisseur ou un remboursement, pas comme une réduction de dette."
+            )
+
+        remaining = amount
+        due_dates = list(
+            engagement.echeances.select_for_update()
+            .exclude(statut=StatutEcheanceTresorerie.ANNULEE)
+            .order_by("-date_echeance", "-pk")
+        )
+        for due in due_dates:
+            if remaining <= 0:
+                break
+            paid = due.montant_regle
+            available = due.montant - paid
+            if available <= 0:
+                continue
+            reduction = min(available, remaining)
+            new_amount = due.montant - reduction
+            remaining -= reduction
+            if new_amount == 0 and paid == 0:
+                due.statut = StatutEcheanceTresorerie.ANNULEE
+                due.save(update_fields=["statut", "updated_at"])
+            else:
+                due.montant = new_amount
+                due.save(update_fields=["montant", "updated_at"])
+                due.actualiser_statut()
+
+        if remaining != 0:
+            raise ValueError("Impossible de répartir intégralement l'avoir sur les échéances ouvertes.")
+        engagement.montant_total -= amount
+        engagement.save(update_fields=["montant_total", "updated_at"])
+        engagement.actualiser_statut()
+        return engagement
