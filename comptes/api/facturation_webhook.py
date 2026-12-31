@@ -127,12 +127,13 @@ class FacturationTreasuryWebhook(APIView):
             raise ValueError("invoice_id obligatoire pour une facture fournisseur.")
         source_system = "django-achats"
         source_type = "supplier_invoice"
-        existing = EngagementTresorerie.objects.filter(
-            entreprise_id=entreprise_id,
-            source_system=source_system,
-            source_type=source_type,
-            source_id=source_id,
-        ).first()
+        source_filter = {
+            "entreprise_id": entreprise_id,
+            "source_system": source_system,
+            "source_type": source_type,
+            "source_id": source_id,
+        }
+        existing = EngagementTresorerie.objects.filter(**source_filter).first()
         if existing:
             return existing
 
@@ -144,32 +145,43 @@ class FacturationTreasuryWebhook(APIView):
         if amount <= 0 or due_total != amount:
             raise ValueError("Le total des échéances doit correspondre au montant TTC.")
 
-        tiers_id = str(data.get("supplier_id") or "")
-        tiers_name = str(data.get("supplier_name") or "")
         source_reference = str(data.get("invoice_number") or source_id)
-        engagement = EngagementTresorerieService.creer_engagement(
-            entreprise_id=entreprise_id,
-            sens="SORTIE",
-            libelle="Facture fournisseur {}".format(source_reference),
-            montant_total=amount,
-            devise=data.get("currency", "XOF"),
-            tiers_type="FOURNISSEUR",
-            tiers_id=tiers_id,
-            tiers_nom=tiers_name,
-            source_system=source_system,
-            source_type=source_type,
-            source_id=source_id,
-            source_reference=source_reference,
-            facture_emise=True,
-            notes="Synchronisé depuis django-achats.",
-        )
-        for item in sorted(due_dates, key=lambda row: (row["due_date"], row.get("sequence", 0))):
-            EngagementTresorerieService.ajouter_echeance(
-                engagement=engagement,
-                montant=Decimal(str(item["amount"])),
-                date_echeance=date.fromisoformat(item["due_date"]),
-                libelle=item.get("label") or "Échéance facture fournisseur {}".format(source_reference),
-            )
+        try:
+            # The unique source constraint is the concurrency guard. The nested
+            # savepoint allows a concurrent duplicate to recover the winner.
+            with transaction.atomic():
+                engagement = EngagementTresorerieService.creer_engagement(
+                    entreprise_id=entreprise_id,
+                    sens="SORTIE",
+                    libelle="Facture fournisseur {}".format(source_reference),
+                    montant_total=amount,
+                    devise=data.get("currency", "XOF"),
+                    tiers_type="FOURNISSEUR",
+                    tiers_id=str(data.get("supplier_id") or ""),
+                    tiers_nom=str(data.get("supplier_name") or ""),
+                    source_system=source_system,
+                    source_type=source_type,
+                    source_id=source_id,
+                    source_reference=source_reference,
+                    facture_emise=True,
+                    notes="Synchronisé depuis django-achats.",
+                )
+                for item in sorted(
+                    due_dates,
+                    key=lambda row: (row["due_date"], row.get("sequence", 0)),
+                ):
+                    EngagementTresorerieService.ajouter_echeance(
+                        engagement=engagement,
+                        montant=Decimal(str(item["amount"])),
+                        date_echeance=date.fromisoformat(item["due_date"]),
+                        libelle=item.get("label") or (
+                            "Échéance facture fournisseur {}".format(source_reference)
+                        ),
+                    )
+        except IntegrityError:
+            engagement = EngagementTresorerie.objects.filter(**source_filter).first()
+            if engagement is None:
+                raise
         return engagement
 
     @staticmethod
