@@ -12,7 +12,7 @@ from .favori import CompteFavori
 from .treasury import (
     CategorieTresorerie, EcheanceTresorerie, EngagementTresorerie,
     NatureCategorieTresorerie, ReglementTresorerie, SensFluxTresorerie,
-    StatutEcheanceTresorerie, StatutEngagementTresorerie,
+    StatutEcheanceTresorerie, StatutEngagementTresorerie, AvoirFournisseurRecu,
 )
 from .managers import ComptesManager, ComptesQuerySet
 
@@ -48,7 +48,7 @@ __all__ = [
     "SensFluxTresorerie",
     "StatutEcheanceTresorerie",
     "StatutEngagementTresorerie",
+    "AvoirFournisseurRecu",
     "ComptesManager",
     "ComptesQuerySet",
 ]
-from .treasury import AvoirFournisseurRecu
