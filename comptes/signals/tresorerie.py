@@ -16,3 +16,6 @@ facture_fournisseur_recue = django.dispatch.Signal()
 
 # Annulation d'une facture fournisseur : contrepassation de la dette source.
 facture_fournisseur_annulee = django.dispatch.Signal()
+
+# Avoir fournisseur : réduction de la dette et du prévisionnel, sans effacer les paiements.
+facture_fournisseur_avoir_recu = django.dispatch.Signal()
