@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.utils.translation import gettext_lazy as _
 
 from .models import (
+    AvoirFournisseurRecu,
     CategorieTresorerie,
     EcheanceTresorerie,
     EngagementTresorerie,
@@ -200,6 +201,13 @@ class CompteFavoriAdmin(FinanceAdminMixin, admin.ModelAdmin):
     list_display = ["compte", "utilisateur", "is_defaut", "ordre"]
     list_filter = ["is_defaut"]
     search_fields = ["compte__code", "compte__nom", "utilisateur__username"]
+
+
+@admin.register(AvoirFournisseurRecu)
+class AvoirFournisseurRecuAdmin(ReadOnlyFinancialAdmin):
+    list_display = ["reference", "entreprise_id", "engagement", "montant", "devise", "date_avoir", "created_at"]
+    list_filter = ["devise", "date_avoir", "entreprise_id"]
+    search_fields = ["reference", "source_id", "engagement__source_reference"]
 
 
 @admin.register(CategorieTresorerie)
