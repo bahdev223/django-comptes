@@ -147,3 +147,56 @@ La CI couvre SQLite et PostgreSQL sur plusieurs versions Python et vérifie éga
 ## Licence
 
 MIT
+
+## Engagements et prévisionnel de trésorerie
+
+Le domaine trésorerie distingue désormais :
+- `EngagementTresorerie` : créance/dette ou flux attendu, y compris non encore comptabilisé ;
+- `EcheanceTresorerie` : fraction planifiée d'un engagement ;
+- `ReglementTresorerie` : lien entre une échéance et un mouvement réel (`MouvementCompte`).
+
+Un engagement peut avoir plusieurs échéances et chaque échéance peut être réglée par plusieurs mouvements. Le reliquat est calculé à partir des règlements liés ; un mouvement réel n'est jamais transformé en prévisionnel.
+
+### API
+
+- `GET /api/comptes/categories-tresorerie/`
+- `POST /api/comptes/categories-tresorerie/`
+- `GET /api/comptes/engagements/`
+- `POST /api/comptes/engagements/creer/`
+- `POST /api/comptes/engagements/{id}/echeances/`
+- `POST /api/comptes/engagements/{id}/annuler/`
+- `GET /api/comptes/echeances/`
+- `POST /api/comptes/echeances/{id}/regler/`
+- `GET /api/comptes/previsionnel/` — soldes réels et projections à 30, 60 et 90 jours par devise.
+
+Les événements `engagement_cree`, `engagement_annule`, `transaction_realisee_en_cours` et `transaction_realisee` sont exposés par `comptes.signals.tresorerie`. Le signal `transaction_realisee_en_cours` est synchrone : un récepteur comptable peut refuser l'opération et faire annuler le règlement dans la même transaction DB.
+
+
+## Connecteur entrant Sɔngɔsɛbɛn
+
+L'endpoint `integrations/facturation/events/` accepte les événements HMAC-SHA256 émis par Sɔngɔsɛbɛn. Le secret doit être identique à `TREASURY_WEBHOOK_SECRET`.
+
+Configuration dans les settings Django de l'application hôte :
+
+```python
+TREASURY_INTEGRATION_CONFIG = {
+    "SECRET": "même-secret-que-TREASURY_WEBHOOK_SECRET",
+    "ORGANIZATIONS": {
+        # UUID de l'organisation Sɔngɔsɛbɛn : mapping vers l'entreprise SahelDigital
+        "uuid-organisation-facturation": {
+            "ENTREPRISE_ID": "identifiant-entreprise-dans-comptes",
+            # IDs de comptes django-comptes, propres à cette entreprise
+            "COMPTES_PAR_MODE_PAIEMENT": {
+                "cash": 12,
+                "bank": 13,
+                "mobile_money": 14,
+                "cheque": 15,
+            },
+        },
+    },
+}
+```
+
+À la réception d'une facture émise, le connecteur crée un engagement client et son échéance si elle est renseignée. À la réception d'un paiement, il enregistre le mouvement réel sur le compte configuré pour le mode de paiement et le rattache à l'engagement. Les clés sources et d'idempotence empêchent les doublons lors des reprises.
+
+Le mapping des comptes doit être renseigné pour chaque organisation. Les événements refusés faute de mapping restent en échec dans l'outbox de Sɔngɔsɛbɛn et sont réessayés après correction.

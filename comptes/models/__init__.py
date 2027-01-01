@@ -9,6 +9,11 @@ from .rapprochement import RapprochementBancaire, LigneRapprochement, StatutRapp
 from .cloture import ClotureCompte, PeriodeCloture
 from .historique_compte import HistoriqueCompte, TypeChangement
 from .favori import CompteFavori
+from .treasury import (
+    CategorieTresorerie, EcheanceTresorerie, EngagementTresorerie,
+    NatureCategorieTresorerie, ReglementTresorerie, SensFluxTresorerie,
+    StatutEcheanceTresorerie, StatutEngagementTresorerie, AvoirFournisseurRecu,
+)
 from .managers import ComptesManager, ComptesQuerySet
 
 __all__ = [
@@ -35,6 +40,15 @@ __all__ = [
     "HistoriqueCompte",
     "TypeChangement",
     "CompteFavori",
+    "CategorieTresorerie",
+    "EcheanceTresorerie",
+    "EngagementTresorerie",
+    "NatureCategorieTresorerie",
+    "ReglementTresorerie",
+    "SensFluxTresorerie",
+    "StatutEcheanceTresorerie",
+    "StatutEngagementTresorerie",
+    "AvoirFournisseurRecu",
     "ComptesManager",
     "ComptesQuerySet",
 ]

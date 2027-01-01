@@ -315,6 +315,47 @@ class MouvementCompteServiceTest(TestCase):
         mvt.refresh_from_db()
         self.assertTrue(mvt.annule)
 
+    def test_echec_hook_comptable_annule_entierement_le_mouvement(self):
+        from comptes.signals.mouvement import mouvement_annulation_en_cours
+
+        mouvement = MouvementCompteService.encaisser(
+            compte=self.compte,
+            montant=Decimal("5000.00"),
+            libelle="Règlement facture",
+            user=self.user,
+            source_system="saheldigital_documents",
+            source_type="invoice",
+            source_id="invoice-rollback",
+        )
+
+        def reject_cancellation(sender, **kwargs):
+            raise RuntimeError("Échec de contrepassation SYSCOHADA")
+
+        mouvement_annulation_en_cours.connect(
+            reject_cancellation,
+            weak=False,
+            dispatch_uid="tests.reject_accounting_reversal",
+        )
+        try:
+            with self.assertRaisesRegex(RuntimeError, "contrepassation SYSCOHADA"):
+                MouvementCompteService.annuler(mouvement, user=self.user)
+        finally:
+            mouvement_annulation_en_cours.disconnect(
+                dispatch_uid="tests.reject_accounting_reversal"
+            )
+
+        mouvement.refresh_from_db()
+        self.compte.refresh_from_db()
+        self.assertFalse(mouvement.annule)
+        self.assertEqual(mouvement.statut, StatutMouvement.VALIDE)
+        self.assertEqual(self.compte.solde_actuel, Decimal("55000.00"))
+        self.assertFalse(
+            MouvementCompte.objects.filter(
+                mouvement_parent=mouvement,
+                nature=NatureMouvement.ANNULATION,
+            ).exists()
+        )
+
     def test_encaissement_idempotent(self):
         premier = MouvementCompteService.encaisser(
             compte=self.compte,
